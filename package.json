@@ -1,0 +1,30 @@
+{
+  "name": "executive-scheduler",
+  "version": "1.0.0",
+  "description": "Executive appointment scheduler with day/week/month views, real-time conflict detection, printable agendas and LAN/QR access. Node.js + Express + SQLite.",
+  "main": "server.js",
+  "type": "commonjs",
+  "scripts": {
+    "start": "node --disable-warning=ExperimentalWarning server.js",
+    "dev": "node --watch --disable-warning=ExperimentalWarning server.js",
+    "seed": "node --disable-warning=ExperimentalWarning scripts/seed.js",
+    "check": "node --check server.js && node --check db.js && node --check public/app.js && node --check scripts/seed.js"
+  },
+  "keywords": [
+    "scheduler",
+    "appointments",
+    "calendar",
+    "express",
+    "sqlite",
+    "rtl"
+  ],
+  "author": "Hussam Orabi",
+  "license": "MIT",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "dependencies": {
+    "express": "^5.2.1",
+    "qrcode": "^1.5.4"
+  }
+}

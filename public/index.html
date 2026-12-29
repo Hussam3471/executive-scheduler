@@ -1,0 +1,707 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Executive Scheduler | جدول مواعيد المدير</title>
+  <meta name="description" content="Executive appointment scheduler with day/week/month views, conflict detection and printable agendas.">
+  <meta name="theme-color" content="#4f46e5">
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <!-- Apply saved theme before first paint to avoid a light/dark flash -->
+  <script>
+    (function () {
+      var q = new URLSearchParams(location.search).get('theme');
+      if (q === 'dark' || q === 'light') localStorage.setItem('theme', q);
+      var t = localStorage.getItem('theme');
+      if (t === 'dark' || (!t && window.matchMedia('(prefers-color-scheme: dark)').matches)) document.documentElement.classList.add('dark');
+    })();
+  </script>
+  <!-- Google Fonts Cairo -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+  <!-- Font Awesome Icons -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            cairo: ['Cairo', 'sans-serif'],
+          },
+          colors: {
+            primary: {
+              50: '#eef2ff',
+              100: '#e0e7ff',
+              500: '#6366f1',
+              600: '#4f46e5',
+              700: '#4338ca',
+              800: '#3730a3',
+              900: '#312e81',
+            },
+            exec: {
+              dark: '#0f172a',
+              card: '#1e293b',
+              border: '#334155'
+            }
+          }
+        }
+      }
+    }
+  </script>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body class="bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 font-cairo antialiased min-h-screen transition-colors duration-200">
+
+  <!-- Printable Header (Only appears when printing) -->
+  <div class="print-only hidden p-6 border-b-2 border-slate-800">
+    <div class="flex justify-between items-center">
+      <div>
+        <h1 class="text-2xl font-black text-slate-900" data-office-name>مكتب المدير التنفيذي</h1>
+        <p class="text-sm font-semibold text-slate-600">جدول المواعيد واللقاءات الرسمية</p>
+      </div>
+      <div class="text-left text-sm text-slate-700">
+        <p>التاريخ: <span id="printDate" class="font-bold"></span></p>
+        <p>تاريخ ووقت الطباعة: <span id="printGeneratedTime" class="font-bold"></span></p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Top Executive Navigation Bar -->
+  <header class="no-print sticky top-0 z-30 bg-white/90 dark:bg-slate-900/90 backdrop-blur-md border-b border-slate-200 dark:border-slate-800 shadow-sm">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="flex items-center justify-between h-20">
+        
+        <!-- Brand & Office Title -->
+        <div class="flex items-center gap-4">
+          <div class="w-12 h-12 rounded-2xl bg-gradient-to-tr from-indigo-700 via-indigo-600 to-blue-500 text-white flex items-center justify-center shadow-lg shadow-indigo-500/25">
+            <i class="fa-solid fa-briefcase text-xl"></i>
+          </div>
+          <div>
+            <div class="flex items-center gap-2">
+              <h1 class="text-xl sm:text-2xl font-black tracking-tight text-slate-900 dark:text-white">جدول أعمال المدير</h1>
+              <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold bg-indigo-50 dark:bg-indigo-950/80 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800/60">
+                <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 mr-1 ml-1 animate-pulse"></span>
+                قاعدة بيانات نشطة
+              </span>
+            </div>
+            <p class="text-xs text-slate-500 dark:text-slate-400 font-medium" data-office-name>لوحة تحكم إدارة المواعيد واللقاءات اليومية</p>
+          </div>
+        </div>
+
+        <!-- Live Clock & Date Badge -->
+        <div class="hidden md:flex items-center gap-3 bg-slate-100 dark:bg-slate-800/80 px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700">
+          <i class="fa-regular fa-clock text-indigo-600 dark:text-indigo-400 text-lg"></i>
+          <div class="text-right">
+            <div id="liveClock" class="text-sm font-bold text-slate-900 dark:text-white tracking-wider">00:00:00</div>
+            <div id="liveDate" class="text-xs text-slate-500 dark:text-slate-400 font-medium">--</div>
+          </div>
+        </div>
+
+        <!-- Header Actions -->
+        <div class="flex items-center gap-2 sm:gap-3">
+          <!-- LAN / Mobile QR Code Button -->
+          <button id="btnLanInfo" title="فتح من الموبايل أو الشبكة المحلية" class="p-2.5 sm:px-3 sm:py-2 rounded-xl text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/70 hover:bg-indigo-100 dark:hover:bg-indigo-900 border border-indigo-200 dark:border-indigo-800/80 transition flex items-center gap-2 text-sm font-bold">
+            <i class="fa-solid fa-mobile-screen-button text-base"></i>
+            <span class="hidden sm:inline">من الموبايل</span>
+          </button>
+
+          <!-- Print Button -->
+          <button id="btnPrint" title="طباعة جدول اليوم" class="p-2.5 sm:px-3 sm:py-2 rounded-xl text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 transition flex items-center gap-2 text-sm font-semibold">
+            <i class="fa-solid fa-print"></i>
+            <span class="hidden sm:inline">طباعة</span>
+          </button>
+
+          <!-- Export CSV -->
+          <button id="btnExport" title="تصدير إلى Excel" class="p-2.5 sm:px-3 sm:py-2 rounded-xl text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 transition flex items-center gap-2 text-sm font-semibold">
+            <i class="fa-solid fa-file-excel text-emerald-600 dark:text-emerald-400"></i>
+            <span class="hidden sm:inline">تصدير إكسل</span>
+          </button>
+
+          <!-- Dark Mode Toggle -->
+          <button id="btnThemeToggle" title="تبديل المظهر" class="p-2.5 rounded-xl text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 transition text-sm">
+            <i class="fa-solid fa-moon dark:hidden"></i>
+            <i class="fa-solid fa-sun hidden dark:inline text-amber-400"></i>
+          </button>
+
+          <!-- New Appointment CTA -->
+          <button id="btnNewAppointment" class="px-4 py-2.5 bg-gradient-to-r from-indigo-600 to-blue-600 hover:from-indigo-700 hover:to-blue-700 text-white font-bold rounded-xl shadow-lg shadow-indigo-600/25 flex items-center gap-2 transition transform active:scale-95 text-sm sm:text-base">
+            <i class="fa-solid fa-calendar-plus text-base"></i>
+            <span>موعد جديد</span>
+          </button>
+        </div>
+
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Container -->
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+
+    <!-- Summary Stats Cards -->
+    <section class="no-print grid grid-cols-2 lg:grid-cols-4 gap-4">
+      <!-- Total Today -->
+      <div class="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm flex items-center justify-between relative overflow-hidden group hover:border-indigo-400 transition">
+        <div class="space-y-1">
+          <p class="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">مواعيد اليوم</p>
+          <h3 id="statTotal" class="text-3xl font-black text-slate-900 dark:text-white">0</h3>
+          <p class="text-[11px] text-slate-400">إجمالي المجدول لهذا اليوم</p>
+        </div>
+        <div class="w-12 h-12 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 flex items-center justify-center text-xl group-hover:scale-110 transition">
+          <i class="fa-solid fa-calendar-day"></i>
+        </div>
+        <div class="absolute bottom-0 right-0 left-0 h-1 bg-gradient-to-r from-indigo-500 to-blue-500"></div>
+      </div>
+
+      <!-- Confirmed -->
+      <div class="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm flex items-center justify-between relative overflow-hidden group hover:border-emerald-400 transition">
+        <div class="space-y-1">
+          <p class="text-xs font-bold text-emerald-600 dark:text-emerald-400 uppercase tracking-wider">مؤكدة وجاهزة</p>
+          <h3 id="statConfirmed" class="text-3xl font-black text-slate-900 dark:text-white">0</h3>
+          <p class="text-[11px] text-slate-400">مواعيد مؤكدة الحضور</p>
+        </div>
+        <div class="w-12 h-12 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center text-xl group-hover:scale-110 transition">
+          <i class="fa-solid fa-circle-check"></i>
+        </div>
+        <div class="absolute bottom-0 right-0 left-0 h-1 bg-gradient-to-r from-emerald-500 to-teal-500"></div>
+      </div>
+
+      <!-- Pending -->
+      <div class="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm flex items-center justify-between relative overflow-hidden group hover:border-amber-400 transition">
+        <div class="space-y-1">
+          <p class="text-xs font-bold text-amber-600 dark:text-amber-400 uppercase tracking-wider">قيد الانتظار</p>
+          <h3 id="statPending" class="text-3xl font-black text-slate-900 dark:text-white">0</h3>
+          <p class="text-[11px] text-slate-400">تحتاج تأكيد أو رد</p>
+        </div>
+        <div class="w-12 h-12 rounded-xl bg-amber-50 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400 flex items-center justify-center text-xl group-hover:scale-110 transition">
+          <i class="fa-solid fa-hourglass-half"></i>
+        </div>
+        <div class="absolute bottom-0 right-0 left-0 h-1 bg-gradient-to-r from-amber-500 to-yellow-500"></div>
+      </div>
+
+      <!-- Completed -->
+      <div class="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm flex items-center justify-between relative overflow-hidden group hover:border-blue-400 transition">
+        <div class="space-y-1">
+          <p class="text-xs font-bold text-blue-600 dark:text-blue-400 uppercase tracking-wider">مكتملة</p>
+          <h3 id="statCompleted" class="text-3xl font-black text-slate-900 dark:text-white">0</h3>
+          <p class="text-[11px] text-slate-400">لقاءات تمت بنجاح</p>
+        </div>
+        <div class="w-12 h-12 rounded-xl bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 flex items-center justify-center text-xl group-hover:scale-110 transition">
+          <i class="fa-solid fa-clipboard-check"></i>
+        </div>
+        <div class="absolute bottom-0 right-0 left-0 h-1 bg-gradient-to-r from-blue-500 to-indigo-500"></div>
+      </div>
+    </section>
+
+    <!-- Toolbar: Date Controls, Views & Filters -->
+    <section class="no-print bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-4">
+      <div class="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-4">
+        
+        <!-- Date Navigator -->
+        <div class="flex items-center gap-2">
+          <button id="btnPrevDate" title="اليوم السابق" class="w-10 h-10 rounded-xl border border-slate-200 dark:border-slate-700 flex items-center justify-center hover:bg-slate-100 dark:hover:bg-slate-800 transition">
+            <i class="fa-solid fa-chevron-right text-xs"></i>
+          </button>
+          
+          <button id="btnToday" class="px-4 h-10 rounded-xl bg-indigo-50 dark:bg-indigo-950/70 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800/60 font-bold text-sm hover:bg-indigo-100 dark:hover:bg-indigo-900 transition">
+            اليوم
+          </button>
+          
+          <button id="btnNextDate" title="اليوم التالي" class="w-10 h-10 rounded-xl border border-slate-200 dark:border-slate-700 flex items-center justify-center hover:bg-slate-100 dark:hover:bg-slate-800 transition">
+            <i class="fa-solid fa-chevron-left text-xs"></i>
+          </button>
+
+          <!-- Native Date Picker Input -->
+          <div class="relative">
+            <input type="date" id="selectedDateInput" class="h-10 px-3 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-sm font-semibold text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+          </div>
+
+          <div class="mr-2">
+            <span id="currentDateDisplay" class="text-base sm:text-lg font-black text-slate-900 dark:text-white">--</span>
+          </div>
+        </div>
+
+        <!-- View Switcher Tabs -->
+        <div class="flex items-center p-1 bg-slate-100 dark:bg-slate-800/80 rounded-xl border border-slate-200 dark:border-slate-700/80 self-start lg:self-auto">
+          <button data-view="day" class="view-tab active px-4 py-2 rounded-lg text-sm font-bold transition flex items-center gap-2">
+            <i class="fa-solid fa-calendar-day"></i>
+            <span>يومي</span>
+          </button>
+          <button data-view="week" class="view-tab px-4 py-2 rounded-lg text-sm font-bold transition flex items-center gap-2 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white">
+            <i class="fa-solid fa-calendar-week"></i>
+            <span>أسبوعي</span>
+          </button>
+          <button data-view="month" class="view-tab px-4 py-2 rounded-lg text-sm font-bold transition flex items-center gap-2 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white">
+            <i class="fa-solid fa-calendar-days"></i>
+            <span>شهري</span>
+          </button>
+          <button data-view="table" class="view-tab px-4 py-2 rounded-lg text-sm font-bold transition flex items-center gap-2 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white">
+            <i class="fa-solid fa-table-list"></i>
+            <span>جدول الكل</span>
+          </button>
+        </div>
+
+      </div>
+
+      <!-- Filters & Quick Search -->
+      <div class="pt-3 border-t border-slate-100 dark:border-slate-800 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
+        <!-- Search Input -->
+        <div class="relative flex-1">
+          <i class="fa-solid fa-magnifying-glass absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm"></i>
+          <input type="text" id="searchInput" placeholder="بحث سريع باسم الزائر، الشركة، الهاتف، أو الموضوع..." class="w-full pl-4 pr-10 py-2.5 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 placeholder-slate-400 transition">
+        </div>
+
+        <!-- Status Filter -->
+        <div class="flex items-center gap-2">
+          <select id="filterStatus" class="h-10 px-3 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-xl text-sm font-semibold text-slate-700 dark:text-slate-300 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+            <option value="all">كل الحالات</option>
+            <option value="confirmed">المؤكدة فقط</option>
+            <option value="pending">قيد الانتظار</option>
+            <option value="completed">المكتملة</option>
+            <option value="cancelled">الملغية</option>
+          </select>
+
+          <!-- Priority Filter -->
+          <select id="filterPriority" class="h-10 px-3 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-xl text-sm font-semibold text-slate-700 dark:text-slate-300 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+            <option value="all">كل درجات الأهمية</option>
+            <option value="urgent">عاجل ومهم 🔥</option>
+            <option value="normal">عادي ⚡</option>
+            <option value="low">منخفض ☕</option>
+          </select>
+        </div>
+      </div>
+    </section>
+
+    <!-- Main Content Container for Calendar Views -->
+    <div id="viewsContainer" class="min-h-[500px]">
+
+      <!-- 1. Day View -->
+      <section id="dayView" class="view-panel block space-y-4">
+        <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm overflow-hidden">
+          <div class="p-4 bg-slate-50/70 dark:bg-slate-800/50 border-b border-slate-200 dark:border-slate-800 flex justify-between items-center">
+            <h2 class="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
+              <i class="fa-solid fa-timeline text-indigo-600 dark:text-indigo-400"></i>
+              <span>الجدول الزمني ليوم: </span>
+              <span id="dayViewDateHeading" class="text-indigo-600 dark:text-indigo-400 font-extrabold">--</span>
+            </h2>
+            <span class="text-xs text-slate-500 dark:text-slate-400">ساعات العمل: 08:00 ص - 08:00 م</span>
+          </div>
+
+          <!-- Timeline Grid -->
+          <div id="dayTimelineGrid" class="divide-y divide-slate-100 dark:divide-slate-800/70 p-2 sm:p-4">
+            <!-- Timeline hours injected by JS -->
+          </div>
+        </div>
+      </section>
+
+      <!-- 2. Week View -->
+      <section id="weekView" class="view-panel hidden space-y-4">
+        <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm overflow-hidden p-4">
+          <div class="flex justify-between items-center mb-4">
+            <h2 class="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
+              <i class="fa-solid fa-calendar-week text-indigo-600 dark:text-indigo-400"></i>
+              <span id="weekViewRangeHeading">جدول الأسبوع</span>
+            </h2>
+          </div>
+          <!-- 7-day grid -->
+          <div id="weekGrid" class="grid grid-cols-1 md:grid-cols-7 gap-3">
+            <!-- Injected by JS -->
+          </div>
+        </div>
+      </section>
+
+      <!-- 3. Month View -->
+      <section id="monthView" class="view-panel hidden space-y-4">
+        <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm overflow-hidden p-4">
+          <div class="flex justify-between items-center mb-4">
+            <h2 class="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
+              <i class="fa-solid fa-calendar-days text-indigo-600 dark:text-indigo-400"></i>
+              <span id="monthViewHeading">تقويم الشهر</span>
+            </h2>
+          </div>
+          <!-- Month Calendar Matrix -->
+          <div class="grid grid-cols-7 gap-1 text-center font-bold text-xs text-slate-500 dark:text-slate-400 mb-2 py-2 border-b border-slate-200 dark:border-slate-800">
+            <div>السبت</div>
+            <div>الأحد</div>
+            <div>الإثنين</div>
+            <div>الثلاثاء</div>
+            <div>الأربعاء</div>
+            <div>الخميس</div>
+            <div class="text-rose-500">الجمعة</div>
+          </div>
+          <div id="monthGrid" class="grid grid-cols-7 gap-2 min-h-[420px]">
+            <!-- Injected by JS -->
+          </div>
+        </div>
+      </section>
+
+      <!-- 4. Table / List View -->
+      <section id="tableView" class="view-panel hidden space-y-4">
+        <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm overflow-hidden">
+          <div class="p-4 bg-slate-50/70 dark:bg-slate-800/50 border-b border-slate-200 dark:border-slate-800 flex justify-between items-center">
+            <h2 class="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
+              <i class="fa-solid fa-list-check text-indigo-600 dark:text-indigo-400"></i>
+              <span>سجل المواعيد واللقاءات</span>
+            </h2>
+            <span id="tableRecordCount" class="text-xs font-bold text-slate-500 bg-slate-200 dark:bg-slate-700 px-2 py-1 rounded-md">0 موعد</span>
+          </div>
+
+          <!-- Responsive Table -->
+          <div class="overflow-x-auto">
+            <table class="w-full text-right text-sm">
+              <thead class="bg-slate-50 dark:bg-slate-800/80 text-xs font-bold text-slate-500 dark:text-slate-400 uppercase border-b border-slate-200 dark:border-slate-800">
+                <tr>
+                  <th class="py-3 px-4">التاريخ والوقت</th>
+                  <th class="py-3 px-4">عنوان الموعد</th>
+                  <th class="py-3 px-4">اسم الزائر / المؤسسة</th>
+                  <th class="py-3 px-4">التواصل السريع</th>
+                  <th class="py-3 px-4">النوع والمكان</th>
+                  <th class="py-3 px-4">الأهمية</th>
+                  <th class="py-3 px-4">الحالة</th>
+                  <th class="py-3 px-4 text-center">إجراءات</th>
+                </tr>
+              </thead>
+              <tbody id="appointmentsTableBody" class="divide-y divide-slate-100 dark:divide-slate-800">
+                <!-- Injected by JS -->
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+    </div>
+
+    <!-- Printable Desk Schedule (Only visible in Print Mode) -->
+    <div id="printableContent" class="print-only hidden p-4">
+      <table class="w-full border-collapse border border-slate-400 text-sm">
+        <thead>
+          <tr class="bg-slate-200 text-slate-900 font-bold border-b border-slate-400">
+            <th class="p-2 border border-slate-400 text-center w-24">الوقت</th>
+            <th class="p-2 border border-slate-400">موضوع الموعد</th>
+            <th class="p-2 border border-slate-400">الزائر / الجهة</th>
+            <th class="p-2 border border-slate-400">الهاتف</th>
+            <th class="p-2 border border-slate-400">المكان</th>
+            <th class="p-2 border border-slate-400 text-center">الحالة</th>
+            <th class="p-2 border border-slate-400">ملاحظات وقرارات</th>
+          </tr>
+        </thead>
+        <tbody id="printTableBody">
+          <!-- Injected by JS -->
+        </tbody>
+      </table>
+      <div class="mt-8 flex justify-between items-center text-sm font-semibold text-slate-800 pt-6 border-t border-slate-300">
+        <div>توقيع السكرتارية التنفيذية: ..............................</div>
+        <div>اعتماد المدير التنفيذي: ..............................</div>
+      </div>
+    </div>
+
+  </main>
+
+  <!-- MODAL: Add / Edit Appointment -->
+  <div id="appointmentModal" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm hidden">
+    <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl max-w-2xl w-full max-h-[92vh] overflow-y-auto transform transition-all">
+      
+      <!-- Modal Header -->
+      <div class="p-5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between sticky top-0 bg-white/95 dark:bg-slate-900/95 backdrop-blur-sm z-10">
+        <div class="flex items-center gap-3">
+          <div id="modalIconBg" class="w-10 h-10 rounded-xl bg-indigo-50 dark:bg-indigo-950 text-indigo-600 dark:text-indigo-400 flex items-center justify-center text-lg">
+            <i class="fa-solid fa-calendar-plus"></i>
+          </div>
+          <div>
+            <h3 id="modalTitle" class="text-lg font-black text-slate-900 dark:text-white">موعد جديد</h3>
+            <p class="text-xs text-slate-500">أدخل تفاصيل اللقاء ليتم حفظها في قاعدة البيانات</p>
+          </div>
+        </div>
+        <button id="btnCloseModal" class="w-9 h-9 rounded-xl border border-slate-200 dark:border-slate-700 flex items-center justify-center text-slate-400 hover:text-slate-700 dark:hover:text-white transition">
+          <i class="fa-solid fa-xmark text-lg"></i>
+        </button>
+      </div>
+
+      <!-- Modal Body Form -->
+      <form id="appointmentForm" class="p-6 space-y-5">
+        <input type="hidden" id="formAppointmentId">
+
+        <!-- Conflict Warning Alert (Dynamic) -->
+        <div id="conflictAlert" class="hidden p-3.5 rounded-xl bg-amber-50 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-800/70 text-amber-800 dark:text-amber-300 text-sm">
+          <div class="flex items-start gap-2.5">
+            <i class="fa-solid fa-triangle-exclamation text-amber-600 dark:text-amber-400 text-lg mt-0.5"></i>
+            <div>
+              <p class="font-bold">تنبيه: يوجد تعارض في هذا الوقت!</p>
+              <p id="conflictDetails" class="text-xs mt-1 text-amber-700 dark:text-amber-400/90"></p>
+            </div>
+          </div>
+        </div>
+
+        <!-- 1. Meeting Title -->
+        <div>
+          <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">عنوان الموعد / موضوع الاجتماع <span class="text-rose-500">*</span></label>
+          <input type="text" id="formTitle" required placeholder="مثال: مناقشة عقود الموردين الجدد، مقابلة عمل..." class="w-full px-3.5 py-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-sm font-semibold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+        </div>
+
+        <!-- 2. Visitor Name & Organization -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">اسم الزائر / الشخص المقابل <span class="text-rose-500">*</span></label>
+            <div class="relative">
+              <i class="fa-solid fa-user absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 text-sm"></i>
+              <input type="text" id="formVisitorName" required placeholder="د. أحمد الخالد" class="w-full pl-3 pr-9 py-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-sm font-semibold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+            </div>
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">الجهة / الشركة / الصفة</label>
+            <div class="relative">
+              <i class="fa-solid fa-building absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 text-sm"></i>
+              <input type="text" id="formVisitorCompany" placeholder="شركة النور للاستشارات" class="w-full pl-3 pr-9 py-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-sm font-semibold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+            </div>
+          </div>
+        </div>
+
+        <!-- 3. Phone & Email -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">رقم الهاتف / واتساب</label>
+            <div class="relative">
+              <i class="fa-brands fa-whatsapp absolute right-3 top-1/2 -translate-y-1/2 text-emerald-500 text-sm"></i>
+              <input type="tel" id="formVisitorPhone" placeholder="+963 9xx xxx xxx" dir="ltr" class="w-full pl-3 pr-9 py-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-sm font-semibold text-slate-900 dark:text-white text-right focus:outline-none focus:ring-2 focus:ring-indigo-500">
+            </div>
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">البريد الإلكتروني</label>
+            <div class="relative">
+              <i class="fa-solid fa-envelope absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 text-sm"></i>
+              <input type="email" id="formVisitorEmail" placeholder="contact@domain.com" dir="ltr" class="w-full pl-3 pr-9 py-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-sm font-semibold text-slate-900 dark:text-white text-right focus:outline-none focus:ring-2 focus:ring-indigo-500">
+            </div>
+          </div>
+        </div>
+
+        <!-- 4. Date, Time & Duration -->
+        <div class="bg-slate-50 dark:bg-slate-800/40 p-4 rounded-xl border border-slate-200/80 dark:border-slate-800 space-y-3">
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div>
+              <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">التاريخ <span class="text-rose-500">*</span></label>
+              <input type="date" id="formDate" required class="w-full px-3 py-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-sm font-semibold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">وقت البدء (الساعة) <span class="text-rose-500">*</span></label>
+              <input type="time" id="formStartTime" required class="w-full px-3 py-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-sm font-semibold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">المدة المقدرة</label>
+              <select id="formDuration" class="w-full px-3 py-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-sm font-semibold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                <option value="15">15 دقيقة</option>
+                <option value="30" selected>30 دقيقة</option>
+                <option value="45">45 دقيقة</option>
+                <option value="60">ساعة واحدة (60 دقيقة)</option>
+                <option value="90">ساعة ونصف (90 دقيقة)</option>
+                <option value="120">ساعتان (120 دقيقة)</option>
+              </select>
+            </div>
+          </div>
+          <!-- End time indicator -->
+          <div class="text-xs text-slate-500 flex items-center justify-between pt-1">
+            <span>ينتهي الموعد تلقائياً في: <strong id="formEndTimePreview" class="text-indigo-600 dark:text-indigo-400 font-bold">--:--</strong></span>
+            <span class="text-[11px] text-slate-400">توقيت 24 ساعة دقيق</span>
+          </div>
+        </div>
+
+        <!-- 5. Meeting Type & Location -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">طبيعة اللقاء</label>
+            <select id="formType" class="w-full px-3 py-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-sm font-semibold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+              <option value="office">🏢 حضوري في مكتب المدير</option>
+              <option value="online">💻 اجتماع أونلاين (Zoom / Google Meet)</option>
+              <option value="phone">📞 مكالمة هاتفية رسمية</option>
+              <option value="external">🚗 لقاء خارجي / زيارة ميدانية</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">المكان أو رابط الاجتماع</label>
+            <input type="text" id="formLocation" placeholder="مكتب المدير الرئيسي أو رابط الزووم..." class="w-full px-3 py-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-sm font-semibold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+          </div>
+        </div>
+
+        <!-- 6. Priority & Status -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">درجة الأهمية</label>
+            <select id="formPriority" class="w-full px-3 py-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-sm font-semibold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+              <option value="urgent">🔥 عاجل ومهم للغاية</option>
+              <option value="normal" selected>⚡ عادي (مهم)</option>
+              <option value="low">☕ اعتيادي / روتيني</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">حالة الموعد</label>
+            <select id="formStatus" class="w-full px-3 py-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-sm font-semibold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+              <option value="confirmed">✅ مؤكد</option>
+              <option value="pending">⏳ قيد الانتظار</option>
+              <option value="completed">✔️ مكتمل</option>
+              <option value="cancelled">❌ ملغي</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- 7. Confidential Notes -->
+        <div>
+          <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">ملاحظات سرية / بنود الاجتماع للمدير</label>
+          <textarea id="formNotes" rows="3" placeholder="اكتب أي نقاط سرية، أهداف الاجتماع، أو ملفات مطلوب تحضيرها..." class="w-full px-3.5 py-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-sm font-semibold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"></textarea>
+        </div>
+
+        <!-- Form Actions -->
+        <div class="pt-4 border-t border-slate-200 dark:border-slate-800 flex items-center justify-end gap-3">
+          <button type="button" id="btnCancelModal" class="px-5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 font-bold text-sm hover:bg-slate-100 dark:hover:bg-slate-800 transition">
+            إلغاء
+          </button>
+          <button type="submit" id="btnSaveAppointment" class="px-6 py-2.5 bg-gradient-to-r from-indigo-600 to-blue-600 hover:from-indigo-700 hover:to-blue-700 text-white font-bold rounded-xl shadow-lg shadow-indigo-600/25 flex items-center gap-2 transition transform active:scale-95 text-sm">
+            <i class="fa-solid fa-floppy-disk"></i>
+            <span id="btnSaveText">حفظ الموعد</span>
+          </button>
+        </div>
+
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: View Appointment Details -->
+  <div id="detailsModal" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm hidden">
+    <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl max-w-xl w-full max-h-[90vh] overflow-y-auto transform transition-all p-6 space-y-6">
+      
+      <!-- Top header with status badge & close -->
+      <div class="flex items-start justify-between">
+        <div class="space-y-1">
+          <div id="detailsBadges" class="flex flex-wrap items-center gap-2"></div>
+          <h2 id="detailsTitle" class="text-xl font-black text-slate-900 dark:text-white mt-2">--</h2>
+        </div>
+        <button id="btnCloseDetails" class="w-8 h-8 rounded-lg border border-slate-200 dark:border-slate-700 flex items-center justify-center text-slate-400 hover:text-slate-700 dark:hover:text-white">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+
+      <!-- Visitor Card -->
+      <div class="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/80 flex items-center justify-between">
+        <div class="flex items-center gap-3">
+          <div class="w-12 h-12 rounded-xl bg-indigo-100 dark:bg-indigo-950 text-indigo-600 dark:text-indigo-400 flex items-center justify-center text-xl font-black">
+            <i class="fa-solid fa-user-tie"></i>
+          </div>
+          <div>
+            <h4 id="detailsVisitorName" class="font-bold text-slate-900 dark:text-white text-base">--</h4>
+            <p id="detailsVisitorCompany" class="text-xs text-slate-500 dark:text-slate-400">--</p>
+          </div>
+        </div>
+        <!-- Quick contact buttons -->
+        <div class="flex items-center gap-1.5" id="detailsContactActions">
+          <!-- WhatsApp, Call buttons injected by JS -->
+        </div>
+      </div>
+
+      <!-- Schedule Info Grid -->
+      <div class="grid grid-cols-2 sm:grid-cols-3 gap-3">
+        <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200/60 dark:border-slate-800">
+          <span class="text-[11px] font-bold text-slate-400 uppercase">التاريخ</span>
+          <p id="detailsDate" class="text-sm font-bold text-slate-800 dark:text-slate-200 mt-0.5">--</p>
+        </div>
+        <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200/60 dark:border-slate-800">
+          <span class="text-[11px] font-bold text-slate-400 uppercase">الوقت والمدة</span>
+          <p id="detailsTime" class="text-sm font-bold text-slate-800 dark:text-slate-200 mt-0.5">--</p>
+        </div>
+        <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200/60 dark:border-slate-800 col-span-2 sm:col-span-1">
+          <span class="text-[11px] font-bold text-slate-400 uppercase">المكان / الرابط</span>
+          <p id="detailsLocation" class="text-sm font-bold text-slate-800 dark:text-slate-200 mt-0.5 truncate">--</p>
+        </div>
+      </div>
+
+      <!-- Notes Section -->
+      <div class="p-4 rounded-xl bg-indigo-50/50 dark:bg-indigo-950/30 border border-indigo-100 dark:border-indigo-900/40">
+        <h5 class="text-xs font-bold text-indigo-900 dark:text-indigo-300 flex items-center gap-1.5 mb-2">
+          <i class="fa-solid fa-note-sticky text-indigo-600"></i>
+          <span>ملاحظات وبنود الاجتماع للمدير:</span>
+        </h5>
+        <p id="detailsNotes" class="text-sm text-slate-700 dark:text-slate-300 leading-relaxed whitespace-pre-wrap">لا توجد ملاحظات مسجلة.</p>
+      </div>
+
+      <!-- Quick Status Change Bar -->
+      <div class="space-y-2">
+        <span class="text-xs font-bold text-slate-500">تحديث الحالة السريعة:</span>
+        <div class="grid grid-cols-4 gap-2" id="detailsQuickStatus">
+          <button data-status="confirmed" class="status-btn py-2 px-1 text-xs font-bold rounded-lg border border-emerald-300 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100">مؤكد</button>
+          <button data-status="pending" class="status-btn py-2 px-1 text-xs font-bold rounded-lg border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 hover:bg-amber-100">قيد الانتظار</button>
+          <button data-status="completed" class="status-btn py-2 px-1 text-xs font-bold rounded-lg border border-blue-300 dark:border-blue-800 bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 hover:bg-blue-100">مكتمل</button>
+          <button data-status="cancelled" class="status-btn py-2 px-1 text-xs font-bold rounded-lg border border-rose-300 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 hover:bg-rose-100">ملغي</button>
+        </div>
+      </div>
+
+      <!-- Bottom Actions -->
+      <div class="pt-4 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between">
+        <button id="btnDeleteFromDetails" class="px-4 py-2 rounded-xl text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/50 text-sm font-bold flex items-center gap-1.5 transition">
+          <i class="fa-solid fa-trash-can"></i>
+          <span>حذف الموعد</span>
+        </button>
+        <button id="btnEditFromDetails" class="px-5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-sm font-bold flex items-center gap-1.5 shadow-md shadow-indigo-600/20 transition">
+          <i class="fa-solid fa-pen-to-square"></i>
+          <span>تعديل البيانات</span>
+        </button>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- MODAL: LAN Access & QR Code -->
+  <div id="lanModal" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm hidden">
+    <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl max-w-md w-full p-6 space-y-5 text-center transform transition-all">
+      <div class="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
+        <div class="flex items-center gap-2">
+          <div class="w-9 h-9 rounded-xl bg-indigo-50 dark:bg-indigo-950 text-indigo-600 dark:text-indigo-400 flex items-center justify-center">
+            <i class="fa-solid fa-qrcode text-lg"></i>
+          </div>
+          <h3 class="text-base font-black text-slate-900 dark:text-white">الدخول من الموبايل أو الشبكة المحلية</h3>
+        </div>
+        <button id="btnCloseLanModal" class="w-8 h-8 rounded-lg border border-slate-200 dark:border-slate-700 flex items-center justify-center text-slate-400 hover:text-slate-700 dark:hover:text-white">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+
+      <div class="space-y-4">
+        <p class="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+          امسح رمز الاستجابة السريعة (QR Code) بكاميرا هاتفك لفتح جدول المواعيد مباشرة، أو افتح الرابط أدناه من أي جهاز متصل بنفس الراوتر:
+        </p>
+
+        <!-- QR Code Display Box -->
+        <div class="flex justify-center">
+          <div class="p-3 bg-white rounded-2xl border-2 border-indigo-100 dark:border-indigo-950 shadow-md inline-block">
+            <img id="lanQrImage" src="" alt="QR Code" class="w-52 h-52 rounded-lg mx-auto">
+          </div>
+        </div>
+
+        <!-- Direct LAN Link Box -->
+        <div class="space-y-1">
+          <div class="flex items-center gap-2 p-2 bg-slate-50 dark:bg-slate-800/80 rounded-xl border border-slate-200 dark:border-slate-700">
+            <input type="text" id="lanUrlInput" readonly class="flex-1 bg-transparent text-xs sm:text-sm font-mono font-bold text-indigo-600 dark:text-indigo-400 text-center select-all focus:outline-none">
+            <button id="btnCopyLanUrl" class="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-bold transition flex items-center gap-1">
+              <i class="fa-regular fa-copy"></i>
+              <span>نسخ</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 text-amber-800 dark:text-amber-300 text-xs text-right space-y-1">
+          <div class="font-bold flex items-center gap-1.5">
+            <i class="fa-solid fa-wifi text-amber-600 dark:text-amber-400"></i>
+            <span>شرط الاتصال بالشبكة:</span>
+          </div>
+          <p class="text-[11px] leading-relaxed">تأكد أن هاتفك أو جهاز السكرتير متصل على نفس شبكة الواي فاي (Wi-Fi) أو نفس الراوتر لهذا الكمبيوتر.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification Container -->
+  <div id="toastContainer" class="fixed bottom-6 left-6 z-50 space-y-2 pointer-events-none"></div>
+
+  <!-- App Logic -->
+  <script src="app.js"></script>
+</body>
+</html>
