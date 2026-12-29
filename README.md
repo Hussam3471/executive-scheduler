@@ -47,7 +47,7 @@ Full-stack executive appointment scheduler with Day/Week/Month/Table views, real
 ### Install & Run
 
 ```bash
-git clone https://github.com/USERNAME/executive-scheduler.git
+git clone https://github.com/Hussam3471/executive-scheduler.git
 cd executive-scheduler
 npm install
 ```
@@ -132,4 +132,4 @@ This project is licensed under the MIT License — see [LICENSE](LICENSE) for de
 
 ## Author
 
-**Hussam Orabi** — [GitHub](https://github.com/USERNAME) · [LinkedIn](LINKEDIN_URL)
+**Hussam Orabi** — [GitHub](https://github.com/Hussam3471) · [LinkedIn](https://www.linkedin.com/in/hussam-orabi-947a31197/)
